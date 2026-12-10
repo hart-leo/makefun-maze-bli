@@ -1,121 +1,64 @@
-import sys, os
-from array import array
+import os, sys
 
-def solve_one(grid, R, C, s, e):
-    if s == e:
-        return 0
-    n = R * C
-    ds = array('i', [-1]) * 1
-    # array multiplication trick not reliable; build properly
-    ds = array('i', [-1] * n)
-    de = array('i', [-1] * n)
-    ds[s] = 0
-    de[e] = 0
-    fs = [s]
-    fe = [e]
-    # bidirectional BFS, expand one full level at a time from smaller frontier
-    while fs and fe:
-        if len(fs) <= len(fe):
-            nd = ds[fs[0]] + 1
-            nxt = []
-            for u in fs:
-                r, c = divmod(u, C)
-                # left
-                if c:
-                    v = u - 1
-                    if ds[v] < 0 and grid[v] != 35:  # '#'
-                        if de[v] >= 0:
-                            return nd + de[v]
-                        ds[v] = nd; nxt.append(v)
-                if c + 1 < C:
-                    v = u + 1
-                    if ds[v] < 0 and grid[v] != 35:
-                        if de[v] >= 0:
-                            return nd + de[v]
-                        ds[v] = nd; nxt.append(v)
-                if r:
-                    v = u - C
-                    if ds[v] < 0 and grid[v] != 35:
-                        if de[v] >= 0:
-                            return nd + de[v]
-                        ds[v] = nd; nxt.append(v)
-                if r + 1 < R:
-                    v = u + C
-                    if ds[v] < 0 and grid[v] != 35:
-                        if de[v] >= 0:
-                            return nd + de[v]
-                        ds[v] = nd; nxt.append(v)
-            fs = nxt
+TRANS = bytes.maketrans(b'#SE.', b'0111')
+
+def solve_one(R, C, grid):
+    s = grid.find(b'S'); e = grid.find(b'E')
+    bits = grid.translate(TRANS)
+    open_mask = int(bits[::-1], 2) if bits.strip(b'0') else 0
+    FULL = (1 << (R * C)) - 1
+    if C > 1:
+        rep = FULL // ((1 << C) - 1)
+        not_right = rep * ((1 << (C - 1)) - 1)
+        not_left = (not_right << 1) & FULL
+    else:
+        not_right = not_left = 0
+    front_a = 1 << s; front_b = 1 << e
+    vis_a = front_a; vis_b = front_b
+    dist_a = dist_b = 0
+    while front_a and front_b:
+        if front_a.bit_count() <= front_b.bit_count():
+            x = front_a
+            new = (((x & not_right) << 1) | ((x & not_left) >> 1)
+                   | (x << C) | (x >> C)) & open_mask & ~vis_a
+            if new & vis_b:
+                return dist_a + 1 + dist_b
+            vis_a |= new; front_a = new; dist_a += 1
         else:
-            nd = de[fe[0]] + 1
-            nxt = []
-            for u in fe:
-                r, c = divmod(u, C)
-                if c:
-                    v = u - 1
-                    if de[v] < 0 and grid[v] != 35:
-                        if ds[v] >= 0:
-                            return nd + ds[v]
-                        de[v] = nd; nxt.append(v)
-                if c + 1 < C:
-                    v = u + 1
-                    if de[v] < 0 and grid[v] != 35:
-                        if ds[v] >= 0:
-                            return nd + ds[v]
-                        de[v] = nd; nxt.append(v)
-                if r:
-                    v = u - C
-                    if de[v] < 0 and grid[v] != 35:
-                        if ds[v] >= 0:
-                            return nd + ds[v]
-                        de[v] = nd; nxt.append(v)
-                if r + 1 < R:
-                    v = u + C
-                    if de[v] < 0 and grid[v] != 35:
-                        if ds[v] >= 0:
-                            return nd + ds[v]
-                        de[v] = nd; nxt.append(v)
-            fe = nxt
+            x = front_b
+            new = (((x & not_right) << 1) | ((x & not_left) >> 1)
+                   | (x << C) | (x >> C)) & open_mask & ~vis_b
+            if new & vis_a:
+                return dist_b + 1 + dist_a
+            vis_b |= new; front_b = new; dist_b += 1
     return -1
 
-def solve_data(data: bytes):
-    lines = data.split(b'\n')
-    idx = 0
-    # skip possible BOM / empty head lines
-    while idx < len(lines) and lines[idx].strip() == b'':
-        idx += 1
-    if idx >= len(lines):
+def solve_data(data):
+    tokens = data.split()
+    if not tokens:
         return []
-    t = int(lines[idx].strip()); idx += 1
+    pos = 1
     out = []
-    for _ in range(t):
-        while idx < len(lines) and lines[idx].strip() == b'':
-            idx += 1
-        parts = lines[idx].split(); idx += 1
-        R = int(parts[0]); C = int(parts[1])
-        rows = []
-        for _ in range(R):
-            rows.append(lines[idx]); idx += 1
-        grid = b''.join(rows)
-        s = grid.find(b'S'); e = grid.find(b'E')
-        out.append(str(solve_one(grid, R, C, s, e)))
+    for _ in range(int(tokens[0])):
+        R = int(tokens[pos]); C = int(tokens[pos + 1]); pos += 2
+        grid = b''.join(tokens[pos:pos + R]); pos += R
+        out.append(str(solve_one(R, C, grid)))
     return out
 
 def main():
-    inp_dir = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
-    out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
-    if os.path.isdir(inp_dir):
-        files = [f for f in os.listdir(inp_dir) if f.endswith('.in')]
-        if files:
-            for fn in files:
-                with open(os.path.join(inp_dir, fn), 'rb') as f:
-                    data = f.read()
-                ans = solve_data(data)
-                os.makedirs(out_dir, exist_ok=True)
-                out_name = fn[:-3] + '.out'
-                with open(os.path.join(out_dir, out_name), 'w') as f:
-                    f.write('\n'.join(ans) + ('\n' if ans else ''))
-            return
+    inp = os.environ.get('MAKEFUN_INPUT_DIR') or '/input'
+    outd = os.environ.get('MAKEFUN_OUTPUT_DIR') or '/output'
+    files = []
+    if os.path.isdir(inp):
+        files = [f for f in os.listdir(inp) if f.endswith('.in')]
+    if files:
+        os.makedirs(outd, exist_ok=True)
+        for fn in files:
+            with open(os.path.join(inp, fn), 'rb') as f:
+                ans = solve_data(f.read())
+            with open(os.path.join(outd, fn[:-3] + '.out'), 'w') as f:
+                f.write('\n'.join(ans) + ('\n' if ans else ''))
+        return
     data = sys.stdin.buffer.read()
     if data:
         ans = solve_data(data)
